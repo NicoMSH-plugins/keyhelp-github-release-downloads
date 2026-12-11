@@ -105,7 +105,27 @@ chmod 755 /home/keyhelp/www/keyhelp/dashboard-layout
 chmod 644 /home/keyhelp/www/keyhelp/dashboard-layout/.htaccess /home/keyhelp/www/keyhelp/dashboard-layout/plugin_stats.php /home/keyhelp/www/keyhelp/dashboard-layout/download_box.conf /home/keyhelp/www/keyhelp/dashboard-layout/download_box.conf.example /home/keyhelp/www/keyhelp/dashboard-layout/download_box.js
 ```
 
-### Step 4: Add the Loader in KeyHelp White-Label JavaScript
+### Step 4: Apache Alias for KeyHelp 26.3+ (`public/` DocumentRoot)
+
+Starting with KeyHelp 26.3, the panel uses `/home/keyhelp/www/keyhelp/public/` as its document root. If `/home/keyhelp/www/keyhelp/public` exists, configure an Apache alias so `/dashboard-layout` remains accessible (skipped automatically on older KeyHelp versions):
+
+```bash
+if [ -d "/home/keyhelp/www/keyhelp/public" ] && [ -d "/etc/apache2/conf-available" ]; then
+    cat <<'EOF' > /etc/apache2/conf-available/keyhelp-dashboard-layout.conf
+Alias /dashboard-layout /home/keyhelp/www/keyhelp/dashboard-layout
+
+<Directory /home/keyhelp/www/keyhelp/dashboard-layout>
+    Options -Indexes +FollowSymLinks
+    AllowOverride All
+    Require all granted
+</Directory>
+EOF
+    a2enconf keyhelp-dashboard-layout
+    apache2ctl configtest && systemctl reload apache2
+fi
+```
+
+### Step 5: Add the Loader in KeyHelp White-Label JavaScript
 
 Open your KeyHelp admin panel, go to **White-Label -> JavaScript**, and add the following snippet (if you also use `dashboard_layout.js`, load it first):
 
@@ -121,7 +141,7 @@ if ('admin_dashboard' === getUrlQueryParameterValue('page')) {
 
 Save the White-Label settings.
 
-### Step 5: Test in the KeyHelp Dashboard
+### Step 6: Test in the KeyHelp Dashboard
 
 1. Open the KeyHelp Dashboard and perform a hard reload (**Ctrl + Shift + R**).
 2. Verify that the **Release Downloads** card displays your configured repositories, latest release assets, and download counts.
