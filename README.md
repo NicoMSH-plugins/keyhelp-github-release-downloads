@@ -11,6 +11,7 @@ A lightweight GitHub release download tracker widget for the KeyHelp admin dashb
 > - **Panel:** KeyHelp admin dashboard (`admin_dashboard`) with `jQuery` available.
 > - **PHP & Outbound HTTPS:** PHP endpoint (`plugin_stats.php`) reachable under `dashboard-layout/` with outbound internet access (`curl` / `allow_url_fopen`) to `api.github.com` and/or your Gitea host.
 > - **Permissions:** Directory and files owned by `keyhelp:keyhelp` so KeyHelp can serve the frontend script and execute `plugin_stats.php`.
+> - **Git Update Mode (`open_basedir`):** If you use the in-dashboard **Update** button in `git` mode on KeyHelp 26.3+, make sure `/usr/bin/` is included in `open_basedir` for the KeyHelp PHP-FPM pool (`/etc/php/8.3/fpm/pool.d/keyhelp.conf`) so PHP can detect `/usr/bin/git` instead of falling back to `wget` mode.
 
 ***
 
@@ -48,11 +49,11 @@ dashboard-layout/
 mkdir -p /home/keyhelp/www/keyhelp/dashboard-layout
 cd /home/keyhelp/www/keyhelp/dashboard-layout
 
-wget https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.4/htaccess.txt
+wget https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.5/htaccess.txt
 mv htaccess.txt .htaccess
-wget -O plugin_stats.php https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.4/plugin_stats.php
-wget -O download_box.conf.example https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.4/download_box.conf.example
-wget -O download_box.js https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.4/download_box.js
+wget -O plugin_stats.php https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.5/plugin_stats.php
+wget -O download_box.conf.example https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.5/download_box.conf.example
+wget -O download_box.js https://github.com/NicoMSH-plugins/keyhelp-github-release-downloads/releases/download/1.0.5/download_box.js
 ```
 
 **Option B: check out via `git`** (later updates are a simple `git pull`, see [Updating](#updating)).
@@ -105,9 +106,9 @@ chmod 755 /home/keyhelp/www/keyhelp/dashboard-layout
 chmod 644 /home/keyhelp/www/keyhelp/dashboard-layout/.htaccess /home/keyhelp/www/keyhelp/dashboard-layout/plugin_stats.php /home/keyhelp/www/keyhelp/dashboard-layout/download_box.conf /home/keyhelp/www/keyhelp/dashboard-layout/download_box.conf.example /home/keyhelp/www/keyhelp/dashboard-layout/download_box.js
 ```
 
-### Step 4: Apache Alias for KeyHelp 26.3+ (`public/` DocumentRoot)
+### Step 4: Apache Alias & PHP-FPM `open_basedir` for KeyHelp 26.3+ (`public/` DocumentRoot)
 
-Starting with KeyHelp 26.3, the panel uses `/home/keyhelp/www/keyhelp/public/` as its document root. If `/home/keyhelp/www/keyhelp/public` exists, configure an Apache alias so `/dashboard-layout` remains accessible (skipped automatically on older KeyHelp versions):
+Starting with KeyHelp 26.3, the panel uses `/home/keyhelp/www/keyhelp/public/` as its document root. If `/home/keyhelp/www/keyhelp/public` exists, configure an Apache alias so `/dashboard-layout` remains accessible, and ensure `/usr/bin/` is present in `open_basedir` for the KeyHelp PHP-FPM pool so Git detection works for the in-dashboard **Update** button:
 
 ```bash
 if [ -d "/home/keyhelp/www/keyhelp/public" ] && [ -d "/etc/apache2/conf-available" ]; then
@@ -122,6 +123,14 @@ Alias /dashboard-layout /home/keyhelp/www/keyhelp/dashboard-layout
 EOF
     a2enconf keyhelp-dashboard-layout
     apache2ctl configtest && systemctl reload apache2
+fi
+
+KH_POOL="/etc/php/8.3/fpm/pool.d/keyhelp.conf"
+if [ -f "$KH_POOL" ] && grep -q "php_admin_value\[open_basedir\]" "$KH_POOL"; then
+    if ! grep -qE "php_admin_value\[open_basedir\][[:space:]]*=[[:space:]]*[^;]*(^|:)/usr/bin/(:|;|$)" "$KH_POOL"; then
+        sed -i 's|^\([[:space:]]*php_admin_value\[open_basedir\][[:space:]]*=[[:space:]]*\)|\1/usr/bin/:|' "$KH_POOL"
+        systemctl reload php8.3-fpm
+    fi
 fi
 ```
 
@@ -161,6 +170,8 @@ su -s /bin/sh keyhelp -c "git -C /home/keyhelp/www/keyhelp/dashboard-layout pull
 ```
 
 With the wget install, repeat the `wget` commands for `htaccess.txt` (rename to `.htaccess`), `plugin_stats.php`, and `download_box.js` from a newer release (keep your existing `download_box.conf`).
+
+Note that KeyHelp panel updates can regenerate `/etc/php/8.3/fpm/pool.d/keyhelp.conf` and remove `/usr/bin/` from `open_basedir`; re-running the `open_basedir` snippet above (or your post-update patch script) restores `git` update mode.
 
 ## Changelog
 <details>
